@@ -1,0 +1,1175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <title>VideoRetriever | 多源视频播放与获取</title>
+    <!-- 引入flv.js -->
+    <script src="https://cdn.jsdelivr.net/npm/flv.js@1.6.2/dist/flv.min.js"></script>
+    <!-- Material Icons -->
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+    <style>
+        /* Material You 颜色系统 */
+        :root {
+            /* 动态颜色 - 基于主色调 */
+            --md-ref-palette-primary0: #000000;
+            --md-ref-palette-primary10: #21005d;
+            --md-ref-palette-primary20: #381e72;
+            --md-ref-palette-primary30: #4f378b;
+            --md-ref-palette-primary40: #6750a4;
+            --md-ref-palette-primary50: #7f67be;
+            --md-ref-palette-primary60: #9a82db;
+            --md-ref-palette-primary70: #b69df8;
+            --md-ref-palette-primary80: #d0bcff;
+            --md-ref-palette-primary90: #eaddff;
+            --md-ref-palette-primary95: #f6edff;
+            --md-ref-palette-primary99: #fffbfe;
+            --md-ref-palette-primary100: #ffffff;
+            
+            /* 表面颜色 */
+            --md-sys-color-surface: #fef7ff;
+            --md-sys-color-on-surface: #1d1b20;
+            --md-sys-color-surface-variant: #e7e0ec;
+            --md-sys-color-on-surface-variant: #49454f;
+            
+            /* 容器颜色 */
+            --md-sys-color-primary-container: #eaddff;
+            --md-sys-color-on-primary-container: #21005d;
+            --md-sys-color-secondary-container: #e8def8;
+            --md-sys-color-on-secondary-container: #1d192b;
+            
+            /* 阴影 */
+            --md-elevation-1: 0px 1px 3px 1px rgba(0,0,0,0.15), 0px 1px 2px 0px rgba(0,0,0,0.30);
+            --md-elevation-2: 0px 2px 6px 2px rgba(0,0,0,0.15), 0px 1px 2px 0px rgba(0,0,0,0.30);
+            --md-elevation-3: 0px 4px 8px 3px rgba(0,0,0,0.15), 0px 1px 3px 0px rgba(0,0,0,0.30);
+            
+            /* 圆角 */
+            --md-shape-corner-extra-small: 4px;
+            --md-shape-corner-small: 8px;
+            --md-shape-corner-medium: 12px;
+            --md-shape-corner-large: 16px;
+            --md-shape-corner-extra-large: 28px;
+            --md-shape-corner-full: 999px;
+            
+            /* 动画 */
+            --md-sys-motion-duration-short-1: 100ms;
+            --md-sys-motion-duration-short-2: 200ms;
+            --md-sys-motion-duration-medium-1: 250ms;
+            --md-sys-motion-duration-medium-2: 400ms;
+            --md-sys-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+            --md-sys-motion-easing-emphasized: cubic-bezier(0.2, 0, 0, 1);
+            
+            /* 品牌颜色 */
+            --sina-red: #e6162d;
+            --youku-blue: #00a1d6;
+            --tencent-blue: #0052d9;
+            --action-play: #4caf50;
+            --action-download: #2196f3;
+        }
+
+        /* 深色主题 */
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --md-sys-color-surface: #1d1b20;
+                --md-sys-color-on-surface: #e6e1e5;
+                --md-sys-color-surface-variant: #49454f;
+                --md-sys-color-on-surface-variant: #cac4d0;
+                
+                --md-sys-color-primary-container: #4f378b;
+                --md-sys-color-on-primary-container: #eaddff;
+                --md-sys-color-secondary-container: #4a4458;
+                --md-sys-color-on-secondary-container: #e8def8;
+            }
+        }
+
+        /* 基础样式 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Roboto', 'Segoe UI', system-ui, sans-serif;
+            background: var(--md-sys-color-surface);
+            color: var(--md-sys-color-on-surface);
+            line-height: 1.5;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* 滚动条样式 */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--md-sys-color-surface-variant);
+            border-radius: var(--md-shape-corner-full);
+        }
+
+        /* 主容器 - 竖屏优化 */
+        .app-container {
+            max-width: 100vw;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            padding: 0;
+        }
+
+        /* 顶部应用栏 - Material You风格 */
+        .top-app-bar {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: var(--md-sys-color-surface);
+            padding: 16px 20px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            border-bottom: 1px solid var(--md-sys-color-surface-variant);
+            box-shadow: var(--md-elevation-1);
+        }
+
+        .app-bar-title {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .app-bar-title h1 {
+            font-size: 24px;
+            font-weight: 400;
+            background: linear-gradient(135deg, var(--md-ref-palette-primary40), var(--md-ref-palette-primary60));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            letter-spacing: -0.2px;
+        }
+
+        .app-bar-subtitle {
+            font-size: 14px;
+            color: var(--md-sys-color-on-surface-variant);
+            opacity: 0.8;
+        }
+
+        /* Material You 按钮 */
+        .icon-button {
+            width: 48px;
+            height: 48px;
+            border-radius: var(--md-shape-corner-full);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: transparent;
+            border: none;
+            color: var(--md-sys-color-on-surface-variant);
+            cursor: pointer;
+            transition: all var(--md-sys-motion-duration-short-2) var(--md-sys-motion-easing-standard);
+        }
+
+        .icon-button:hover {
+            background: var(--md-sys-color-surface-variant);
+            color: var(--md-sys-color-on-surface);
+        }
+
+        .icon-button.active {
+            background: var(--md-sys-color-primary-container);
+            color: var(--md-sys-color-on-primary-container);
+        }
+
+        /* 主内容区 */
+        .main-content {
+            flex: 1;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* Material You 卡片 */
+        .surface-card {
+            background: var(--md-sys-color-surface);
+            border-radius: var(--md-shape-corner-large);
+            padding: 24px;
+            box-shadow: var(--md-elevation-1);
+            transition: box-shadow var(--md-sys-motion-duration-medium-2) var(--md-sys-motion-easing-standard);
+            border: 1px solid var(--md-sys-color-surface-variant);
+        }
+
+        .surface-card:hover {
+            box-shadow: var(--md-elevation-2);
+        }
+
+        .surface-card.compact {
+            padding: 16px;
+        }
+
+        /* 标题 */
+        .card-title {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 20px;
+            font-size: 18px;
+            font-weight: 500;
+            color: var(--md-sys-color-on-surface);
+        }
+
+        .card-title .material-icons-round {
+            font-size: 22px;
+        }
+
+        /* 输入区域 */
+        .input-container {
+            position: relative;
+            margin-bottom: 24px;
+        }
+
+        .input-label {
+            position: absolute;
+            top: -10px;
+            left: 16px;
+            background: var(--md-sys-color-surface);
+            padding: 0 8px;
+            font-size: 12px;
+            color: var(--md-sys-color-on-surface-variant);
+            z-index: 1;
+        }
+
+        .text-field {
+            width: 100%;
+            padding: 18px 20px;
+            border-radius: var(--md-shape-corner-large);
+            border: 2px solid var(--md-sys-color-surface-variant);
+            background: transparent;
+            color: var(--md-sys-color-on-surface);
+            font-size: 16px;
+            transition: all var(--md-sys-motion-duration-short-2) var(--md-sys-motion-easing-standard);
+        }
+
+        .text-field:focus {
+            outline: none;
+            border-color: var(--md-ref-palette-primary40);
+            box-shadow: 0 0 0 3px rgba(103, 80, 164, 0.1);
+        }
+
+        .text-field::placeholder {
+            color: var(--md-sys-color-on-surface-variant);
+            opacity: 0.6;
+        }
+
+        /* 操作选择器 */
+        .action-selector {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .action-button {
+            flex: 1;
+            padding: 16px 20px;
+            border-radius: var(--md-shape-corner-large);
+            border: 2px solid var(--md-sys-color-surface-variant);
+            background: transparent;
+            color: var(--md-sys-color-on-surface-variant);
+            font-size: 15px;
+            font-weight: 500;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            transition: all var(--md-sys-motion-duration-short-2) var(--md-sys-motion-easing-standard);
+        }
+
+        .action-button.active {
+            background: var(--md-sys-color-surface-variant);
+            color: var(--md-sys-color-on-surface);
+            border-color: var(--md-sys-color-surface-variant);
+        }
+
+        .action-button.play.active {
+            background: var(--action-play);
+            color: white;
+            border-color: var(--action-play);
+        }
+
+        .action-button.download.active {
+            background: var(--action-download);
+            color: white;
+            border-color: var(--action-download);
+        }
+
+        /* 格式选择器 */
+        .format-selector {
+            display: flex;
+            background: var(--md-sys-color-surface-variant);
+            border-radius: var(--md-shape-corner-large);
+            padding: 6px;
+            margin-bottom: 20px;
+        }
+
+        .format-button {
+            flex: 1;
+            padding: 14px 20px;
+            border: none;
+            background: transparent;
+            color: var(--md-sys-color-on-surface-variant);
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            border-radius: var(--md-shape-corner-medium);
+            transition: all var(--md-sys-motion-duration-short-2) var(--md-sys-motion-easing-standard);
+        }
+
+        .format-button.active {
+            background: var(--md-sys-color-surface);
+            color: var(--md-sys-color-on-surface);
+            box-shadow: var(--md-elevation-1);
+        }
+
+        /* 视频源按钮组 */
+        .source-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        .source-button {
+            padding: 16px;
+            border-radius: var(--md-shape-corner-large);
+            border: 2px solid var(--md-sys-color-surface-variant);
+            background: transparent;
+            color: var(--md-sys-color-on-surface);
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            transition: all var(--md-sys-motion-duration-short-2) var(--md-sys-motion-easing-standard);
+            text-align: center;
+        }
+
+        .source-button:hover {
+            background: var(--md-sys-color-surface-variant);
+            transform: translateY(-2px);
+        }
+
+        .source-button.active {
+            background: var(--md-sys-color-primary-container);
+            color: var(--md-sys-color-on-primary-container);
+            border-color: var(--md-sys-color-primary-container);
+        }
+
+        .source-button.sina {
+            border-color: rgba(230, 22, 45, 0.2);
+        }
+
+        .source-button.sina.active {
+            background: var(--sina-red);
+            color: white;
+            border-color: var(--sina-red);
+        }
+
+        .source-button.youku {
+            border-color: rgba(0, 161, 214, 0.2);
+        }
+
+        .source-button.youku.active {
+            background: var(--youku-blue);
+            color: white;
+            border-color: var(--youku-blue);
+        }
+
+        .source-button.tencent {
+            border-color: rgba(0, 82, 217, 0.2);
+        }
+
+        .source-button.tencent.active {
+            background: var(--tencent-blue);
+            color: white;
+            border-color: var(--tencent-blue);
+        }
+
+        /* 执行按钮 */
+        .execute-button {
+            width: 100%;
+            padding: 20px;
+            border-radius: var(--md-shape-corner-large);
+            border: none;
+            background: var(--md-ref-palette-primary40);
+            color: white;
+            font-size: 16px;
+            font-weight: 500;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            transition: all var(--md-sys-motion-duration-short-2) var(--md-sys-motion-easing-standard);
+            box-shadow: var(--md-elevation-1);
+        }
+
+        .execute-button:hover {
+            background: var(--md-ref-palette-primary50);
+            box-shadow: var(--md-elevation-2);
+            transform: translateY(-2px);
+        }
+
+        .execute-button:active {
+            transform: translateY(0);
+        }
+
+        .execute-button.play-mode {
+            background: var(--action-play);
+        }
+
+        .execute-button.download-mode {
+            background: var(--action-download);
+        }
+
+        /* 播放器容器 */
+        .player-container {
+            width: 100%;
+            background: #000;
+            border-radius: var(--md-shape-corner-large);
+            overflow: hidden;
+            position: relative;
+            aspect-ratio: 16/9;
+            margin-bottom: 16px;
+        }
+
+        #videoPlayer {
+            width: 100%;
+            height: 100%;
+            display: block;
+            background: #000;
+        }
+
+        .player-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            color: white;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity var(--md-sys-motion-duration-short-2) var(--md-sys-motion-easing-standard);
+            padding: 20px;
+            text-align: center;
+        }
+
+        .player-overlay.active {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        /* 加载动画 */
+        .progress-indicator {
+            width: 60px;
+            height: 60px;
+            border: 4px solid rgba(255, 255, 255, 0.2);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* 结果区域 */
+        .result-container {
+            margin-top: 16px;
+        }
+
+        .result-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 20px;
+            background: var(--md-sys-color-surface-variant);
+            color: var(--md-sys-color-on-surface-variant);
+            border-radius: var(--md-shape-corner-full);
+            font-size: 14px;
+            margin-right: 10px;
+            margin-bottom: 10px;
+        }
+
+        .result-chip.success {
+            background: rgba(76, 175, 80, 0.2);
+            color: #4CAF50;
+            border: 1px solid rgba(76, 175, 80, 0.3);
+        }
+
+        .result-chip.error {
+            background: rgba(244, 67, 54, 0.2);
+            color: #F44336;
+            border: 1px solid rgba(244, 67, 54, 0.3);
+        }
+
+        .result-chip.info {
+            background: rgba(33, 150, 243, 0.2);
+            color: #2196F3;
+            border: 1px solid rgba(33, 150, 243, 0.3);
+        }
+
+        /* 底部信息栏 */
+        .info-bar {
+            padding: 16px 20px;
+            background: var(--md-sys-color-surface-variant);
+            border-top: 1px solid var(--md-sys-color-surface-variant);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 14px;
+            color: var(--md-sys-color-on-surface-variant);
+        }
+
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #4CAF50;
+        }
+
+        .status-dot.idle {
+            background: #9E9E9E;
+        }
+
+        .status-dot.loading {
+            background: #2196F3;
+            animation: pulse 1.5s infinite;
+        }
+
+        .status-dot.error {
+            background: #F44336;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* 响应式调整 */
+        @media (max-width: 480px) {
+            .main-content {
+                padding: 16px;
+            }
+            
+            .surface-card {
+                padding: 20px;
+            }
+            
+            .source-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .action-selector {
+                flex-direction: column;
+            }
+        }
+
+        /* 隐藏元素 */
+        .hidden {
+            display: none !important;
+        }
+
+        /* 浮动帮助按钮 */
+        .help-fab {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            width: 56px;
+            height: 56px;
+            border-radius: var(--md-shape-corner-full);
+            background: var(--md-ref-palette-primary40);
+            color: white;
+            border: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: var(--md-elevation-3);
+            transition: all var(--md-sys-motion-duration-short-2) var(--md-sys-motion-easing-standard);
+            z-index: 100;
+        }
+
+        .help-fab:hover {
+            background: var(--md-ref-palette-primary50);
+            transform: scale(1.1);
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- 顶部应用栏 -->
+        <div class="top-app-bar">
+            <div class="app-bar-title">
+                <h1>VideoRetriever</h1>
+                <div class="app-bar-subtitle">多源视频播放与获取工具</div>
+            </div>
+            <button class="icon-button" id="themeToggle" title="切换主题">
+                <span class="material-icons-round">dark_mode</span>
+            </button>
+        </div>
+
+        <!-- 主内容区 -->
+        <div class="main-content">
+            <!-- 播放器卡片 -->
+            <div class="surface-card">
+                <div class="card-title">
+                    <span class="material-icons-round">play_circle</span>
+                    视频播放器
+                </div>
+                
+                <div class="player-container">
+                    <video id="videoPlayer" controls playsinline></video>
+                    <div class="player-overlay" id="playerOverlay">
+                        <div class="progress-indicator"></div>
+                        <div id="playerStatus">准备播放视频</div>
+                        <div id="playerDetail" style="font-size: 14px; opacity: 0.8;"></div>
+                        <button class="execute-button" id="retryButton" style="max-width: 200px;">
+                            <span class="material-icons-round">refresh</span>
+                            重试
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 控制面板卡片 -->
+            <div class="surface-card">
+                <div class="card-title">
+                    <span class="material-icons-round">tune</span>
+                    视频控制
+                </div>
+                
+                <!-- 操作选择 -->
+                <div class="action-selector">
+                    <button class="action-button play active" data-action="play">
+                        <span class="material-icons-round">play_arrow</span>
+                        播放视频
+                    </button>
+                    <button class="action-button download" data-action="download">
+                        <span class="material-icons-round">download</span>
+                        下载视频
+                    </button>
+                </div>
+                
+                <!-- 视频ID输入 -->
+                <div class="input-container">
+                    <div class="input-label">视频ID (VID)</div>
+                    <input type="text" class="text-field" id="vidInput" placeholder="输入视频ID，例如：1234567890">
+                </div>
+                
+                <!-- 格式选择器（仅对FLV/HLV源显示） -->
+                <div class="format-selector" id="formatSelector">
+                    <button class="format-button active" data-format="flv">FLV格式</button>
+                    <button class="format-button" data-format="hlv">HLV格式</button>
+                </div>
+                
+                <!-- 视频源选择 -->
+                <div class="source-grid">
+                    <button class="source-button sina active" data-source="sina_old">
+                        <span class="material-icons-round">history</span>
+                        新浪源 (2009-2015)
+                    </button>
+                    <button class="source-button sina" data-source="sina_new">
+                        <span class="material-icons-round">update</span>
+                        新浪源 (2016-现在)
+                    </button>
+                    <button class="source-button sina" data-source="sina_ipad">
+                        <span class="material-icons-round">tablet_mac</span>
+                        新浪iPad源
+                    </button>
+                    <button class="source-button youku" data-source="youku">
+                        <span class="material-icons-round">smart_display</span>
+                        优酷源
+                    </button>
+                    <button class="source-button tencent" data-source="tencent">
+                        <span class="material-icons-round">video_library</span>
+                        腾讯源
+                    </button>
+                </div>
+                
+                <!-- 执行按钮 -->
+                <button class="execute-button play-mode" id="executeButton">
+                    <span class="material-icons-round">play_arrow</span>
+                    播放视频
+                </button>
+                
+                <!-- 结果区域 -->
+                <div class="result-container" id="resultContainer">
+                    <!-- 结果将在这里显示 -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 底部信息栏 -->
+        <div class="info-bar">
+            <div class="status-indicator">
+                <div class="status-dot idle" id="statusDot"></div>
+                <span id="statusText">等待操作</span>
+            </div>
+            <div id="sourceInfo" style="font-size: 13px;">未选择源</div>
+        </div>
+
+        <!-- 帮助按钮 -->
+        <button class="help-fab" id="helpButton" title="使用帮助">
+            <span class="material-icons-round">help</span>
+        </button>
+    </div>
+
+    <script>
+        // 全局变量
+        let flvPlayer = null;
+        let currentSource = 'sina_old';
+        let currentFormat = 'flv';
+        let currentAction = 'play';
+        
+        // DOM元素
+        const videoPlayer = document.getElementById('videoPlayer');
+        const playerOverlay = document.getElementById('playerOverlay');
+        const playerStatus = document.getElementById('playerStatus');
+        const playerDetail = document.getElementById('playerDetail');
+        const retryButton = document.getElementById('retryButton');
+        const vidInput = document.getElementById('vidInput');
+        const resultContainer = document.getElementById('resultContainer');
+        const themeToggle = document.getElementById('themeToggle');
+        const executeButton = document.getElementById('executeButton');
+        const helpButton = document.getElementById('helpButton');
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+        const sourceInfo = document.getElementById('sourceInfo');
+        const formatSelector = document.getElementById('formatSelector');
+        
+        // 视频源URL模板
+        const sourceTemplates = {
+            sina_old: {
+                name: "新浪源 (2009-2015)",
+                flv: 'http://cdn.sinacloud.net/edge.v.iask.com/{vid}.flv',
+                hlv: 'http://cdn.sinacloud.net/edge.v.iask.com/{vid}.hlv',
+                type: 'flv'
+            },
+            sina_new: {
+                name: "新浪源 (2016-现在)",
+                flv: 'http://cdn.sinacloud.net/edge.ivideo.sina.com.cn/{vid}.flv',
+                hlv: 'http://cdn.sinacloud.net/edge.ivideo.sina.com.cn/{vid}.hlv',
+                type: 'flv'
+            },
+            sina_ipad: {
+                name: "新浪iPad源",
+                flv: 'http://api.ivideo.sina.com.cn/v_play_ipad.php?vid={vid}',
+                
+                type: 'flv'
+            },
+            youku: {
+                name: "优酷源",
+                url: 'http://v.youku.com/v_show/id_{vid}.html',
+                type: 'external'
+            },
+            tencent: {
+                name: "腾讯源",
+                url: 'http://v.qq.com/x/page/{vid}.html',
+                type: 'external'
+            }
+        };
+        
+        // 状态更新函数
+        function updateStatus(text, type = 'idle') {
+            statusText.textContent = text;
+            statusDot.className = 'status-dot ' + type;
+            
+            // 更新源信息
+            if (currentSource && sourceTemplates[currentSource]) {
+                const sourceName = sourceTemplates[currentSource].name;
+                sourceInfo.textContent = `${sourceName} - ${currentAction === 'play' ? '播放' : '下载'}`;
+            }
+        }
+        
+        // 初始化
+        function init() {
+            // 设置初始VID示例
+            vidInput.placeholder = "例如：1234567890";
+            vidInput.value = "513436024"; // 示例VID
+            
+            // 绑定操作选择按钮
+            document.querySelectorAll('.action-button').forEach(button => {
+                button.addEventListener('click', () => {
+                    document.querySelectorAll('.action-button').forEach(btn => btn.classList.remove('active'));
+                    button.classList.add('active');
+                    currentAction = button.dataset.action;
+                    
+                    // 更新执行按钮
+                    executeButton.className = `execute-button ${currentAction}-mode`;
+                    executeButton.innerHTML = currentAction === 'play' 
+                        ? '<span class="material-icons-round">play_arrow</span>播放视频'
+                        : '<span class="material-icons-round">download</span>下载视频';
+                });
+            });
+            
+            // 绑定格式切换按钮
+            document.querySelectorAll('.format-button').forEach(button => {
+                button.addEventListener('click', () => {
+                    document.querySelectorAll('.format-button').forEach(btn => btn.classList.remove('active'));
+                    button.classList.add('active');
+                    currentFormat = button.dataset.format;
+                });
+            });
+            
+            // 绑定视频源按钮
+            document.querySelectorAll('.source-button').forEach(button => {
+                button.addEventListener('click', () => {
+                    document.querySelectorAll('.source-button').forEach(btn => btn.classList.remove('active'));
+                    button.classList.add('active');
+                    currentSource = button.dataset.source;
+                    
+                    // 根据源类型显示/隐藏格式选择器
+                    if (sourceTemplates[currentSource].type === 'flv') {
+                        formatSelector.classList.remove('hidden');
+                    } else {
+                        formatSelector.classList.add('hidden');
+                    }
+                });
+            });
+            
+            // 绑定执行按钮
+            executeButton.addEventListener('click', executeAction);
+            
+            // 绑定重试按钮
+            retryButton.addEventListener('click', executeAction);
+            
+            // 绑定主题切换
+            themeToggle.addEventListener('click', toggleTheme);
+            
+            // 绑定帮助按钮
+            helpButton.addEventListener('click', showHelp);
+            
+            // 输入框回车事件
+            vidInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    executeAction();
+                }
+            });
+            
+            // 视频播放器事件监听
+            videoPlayer.addEventListener('playing', () => {
+                playerOverlay.classList.remove('active');
+                updateStatus('正在播放', 'loading');
+            });
+            
+            videoPlayer.addEventListener('pause', () => {
+                updateStatus('已暂停', 'idle');
+            });
+            
+            videoPlayer.addEventListener('waiting', () => {
+                playerOverlay.classList.add('active');
+                playerStatus.textContent = '缓冲中...';
+                updateStatus('缓冲中', 'loading');
+            });
+            
+            videoPlayer.addEventListener('error', (e) => {
+                playerOverlay.classList.add('active');
+                playerStatus.textContent = '播放错误';
+                playerDetail.textContent = '请检查VID或切换格式/源';
+                updateStatus('播放错误', 'error');
+                showResult('播放错误，请检查VID或切换格式/源', 'error');
+            });
+            
+            // 检测系统主题
+            detectSystemTheme();
+            updateStatus('准备就绪', 'idle');
+        }
+        
+        // 执行操作（播放或下载）
+        function executeAction() {
+            const vid = vidInput.value.trim();
+            
+            if (!vid) {
+                showResult('请输入视频ID', 'error');
+                updateStatus('请输入视频ID', 'error');
+                return;
+            }
+            
+            if (!currentSource) {
+                showResult('请选择视频源', 'error');
+                updateStatus('请选择视频源', 'error');
+                return;
+            }
+            
+            const source = sourceTemplates[currentSource];
+            
+            if (currentAction === 'play') {
+                // 播放操作
+                if (source.type === 'flv') {
+                    // 新浪源 - 使用flv.js播放
+                    const url = source[currentFormat].replace('{vid}', vid);
+                    playFlvVideo(url, vid);
+                } else {
+                    // 优酷/腾讯源 - 打开外部链接
+                    const url = source.url.replace('{vid}', vid);
+                    openExternalVideo(url, vid, '播放');
+                }
+            } else {
+                // 下载操作
+                if (source.type === 'flv') {
+                    // 新浪源 - 下载FLV/HLV文件
+                    const url = source[currentFormat].replace('{vid}', vid);
+                    downloadVideo(url, vid, currentFormat);
+                } else {
+                    // 优酷/腾讯源 - 打开外部链接供用户下载
+                    const url = source.url.replace('{vid}', vid);
+                    openExternalVideo(url, vid, '下载');
+                }
+            }
+        }
+        
+        // 播放FLV/HLV视频
+        function playFlvVideo(url, vid) {
+            // 显示加载状态
+            playerOverlay.classList.add('active');
+            playerStatus.textContent = '正在加载视频...';
+            playerDetail.textContent = `正在连接: ${url.substring(0, 50)}...`;
+            updateStatus('正在加载视频', 'loading');
+            showResult(`正在加载视频: ${vid} (${currentFormat.toUpperCase()})`, 'info');
+            
+            // 销毁之前的播放器
+            if (flvPlayer) {
+                flvPlayer.destroy();
+                flvPlayer = null;
+            }
+            
+            // 检查浏览器支持
+            if (!flvjs.isSupported()) {
+                playerStatus.textContent = '浏览器不支持FLV播放';
+                playerDetail.textContent = '请使用Chrome、Edge或Firefox浏览器';
+                updateStatus('浏览器不支持', 'error');
+                showResult('您的浏览器不支持FLV播放，请使用Chrome、Edge或Firefox', 'error');
+                return;
+            }
+            
+            // 创建播放器
+            flvPlayer = flvjs.createPlayer({
+                type: 'flv',
+                url: url,
+                isLive: false
+            }, {
+                enableWorker: true,
+                lazyLoad: true,
+                lazyLoadMaxDuration: 3 * 60,
+                seekType: 'range'
+            });
+            
+            flvPlayer.attachMediaElement(videoPlayer);
+            flvPlayer.load();
+            
+            // 播放器事件
+            flvPlayer.on(flvjs.Events.ERROR, (errorType, errorDetail, errorInfo) => {
+                console.error('播放器错误:', errorType, errorDetail, errorInfo);
+                
+                let errorMsg = '视频加载失败';
+                if (errorType === 'networkError') {
+                    errorMsg = '网络错误，请检查URL或网络连接';
+                } else if (errorType === 'demuxError') {
+                    errorMsg = '视频格式错误，尝试切换FLV/HLV格式';
+                }
+                
+                playerStatus.textContent = errorMsg;
+                playerDetail.textContent = errorDetail || '';
+                updateStatus('播放错误', 'error');
+                showResult(errorMsg, 'error');
+            });
+            
+            flvPlayer.on(flvjs.Events.LOADING_COMPLETE, () => {
+                playerStatus.textContent = '加载完成';
+                playerDetail.textContent = '视频已加载，可以播放';
+                updateStatus('加载完成', 'loading');
+                showResult(`视频加载完成: ${vid}`, 'success');
+            });
+            
+            flvPlayer.on(flvjs.Events.METADATA_ARRIVED, () => {
+                playerStatus.textContent = '正在解析视频...';
+                updateStatus('解析视频', 'loading');
+            });
+            
+            // 开始播放
+            flvPlayer.play().catch(error => {
+                console.error('播放失败:', error);
+                playerStatus.textContent = '播放失败';
+                playerDetail.textContent = '视频可能不存在或格式不支持';
+                updateStatus('播放失败', 'error');
+                showResult('播放失败，视频可能不存在或格式不支持', 'error');
+            });
+        }
+        
+        // 下载视频
+        function downloadVideo(url, vid, format) {
+            updateStatus('正在下载', 'loading');
+            showResult(`正在下载: ${vid}.${format}`, 'info');
+            
+            // 创建一个隐藏的a标签来触发下载
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${vid}.${format}`;
+            a.style.display = 'none';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            
+            // 同时在新标签页打开，以防下载被阻止
+            setTimeout(() => {
+                window.open(url, '_blank');
+            }, 100);
+            
+            updateStatus('下载已开始', 'loading');
+            showResult(`下载已开始: ${vid}.${format}`, 'success');
+        }
+        
+        // 打开外部视频（优酷/腾讯）
+        function openExternalVideo(url, vid, action) {
+            updateStatus(`正在${action}...`, 'loading');
+            showResult(`正在${action}: ${vid} (${currentSource})`, 'info');
+            
+            // 在新标签页打开
+            window.open(url, '_blank');
+            
+            // 更新播放器状态
+            if (action === '播放') {
+                playerOverlay.classList.add('active');
+                playerStatus.textContent = `已打开外部视频`;
+                playerDetail.textContent = `请在新的标签页中${action}视频`;
+            }
+            
+            updateStatus(`已${action}`, 'idle');
+            showResult(`已${action}视频: ${vid}`, 'success');
+        }
+        
+        // 显示结果消息
+        function showResult(message, type = 'info') {
+            resultContainer.innerHTML = '';
+            
+            const chip = document.createElement('div');
+            chip.className = `result-chip ${type}`;
+            chip.innerHTML = `
+                <span class="material-icons-round">${type === 'success' ? 'check_circle' : type === 'error' ? 'error' : 'info'}</span>
+                ${message}
+            `;
+            
+            resultContainer.appendChild(chip);
+            
+            // 5秒后自动隐藏成功消息
+            if (type === 'success' || type === 'info') {
+                setTimeout(() => {
+                    if (resultContainer.contains(chip)) {
+                        chip.style.opacity = '0';
+                        chip.style.transition = 'opacity 0.5s';
+                        setTimeout(() => {
+                            if (resultContainer.contains(chip)) {
+                                resultContainer.removeChild(chip);
+                            }
+                        }, 500);
+                    }
+                }, 5000);
+            }
+        }
+        
+        // 显示帮助
+        function showHelp() {
+            const helpMessage = `
+                <strong>使用说明：</strong><br>
+                1. 选择操作：播放或下载视频<br>
+                2. 输入视频ID (VID)<br>
+                3. 选择视频源（新浪、优酷或腾讯）<br>
+                4. 对于新浪源，可选择FLV或HLV格式<br>
+                5. 点击执行按钮开始操作<br><br>
+                <strong>提示：</strong><br>
+                - 新浪源支持直接播放/下载FLV/HLV格式<br>
+                - 优酷和腾讯源将在新标签页打开<br>
+                - 视频ID可从biliplus等网站获取
+            `;
+            
+            showResult(helpMessage, 'info');
+            updateStatus('查看帮助', 'idle');
+        }
+        
+        // 主题切换
+        function toggleTheme() {
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            
+            if (isDark) {
+                document.documentElement.removeAttribute('data-theme');
+                themeToggle.innerHTML = '<span class="material-icons-round">dark_mode</span>';
+                localStorage.setItem('theme', 'light');
+            } else {
+                document.documentElement.setAttribute('data-theme', 'dark');
+                themeToggle.innerHTML = '<span class="material-icons-round">light_mode</span>';
+                localStorage.setItem('theme', 'dark');
+            }
+        }
+        
+        // 检测系统主题
+        function detectSystemTheme() {
+            const savedTheme = localStorage.getItem('theme');
+            const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            
+            if (savedTheme === 'dark' || (!savedTheme && systemPrefersDark)) {
+                document.documentElement.setAttribute('data-theme', 'dark');
+                themeToggle.innerHTML = '<span class="material-icons-round">light_mode</span>';
+            }
+        }
+        
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', init);
+        
+        // 页面可见性变化处理
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden && flvPlayer) {
+                flvPlayer.pause();
+            }
+        });
+        
+        // 添加自定义深色主题CSS变量
+        const style = document.createElement('style');
+        style.textContent = `
+            [data-theme="dark"] {
+                --md-sys-color-surface: #1d1b20;
+                --md-sys-color-on-surface: #e6e1e5;
+                --md-sys-color-surface-variant: #49454f;
+                --md-sys-color-on-surface-variant: #cac4d0;
+                
+                --md-sys-color-primary-container: #4f378b;
+                --md-sys-color-on-primary-container: #eaddff;
+                --md-sys-color-secondary-container: #4a4458;
+                --md-sys-color-on-secondary-container: #e8def8;
+                
+                --md-elevation-1: 0px 1px 3px 1px rgba(0,0,0,0.5), 0px 1px 2px 0px rgba(0,0,0,0.7);
+                --md-elevation-2: 0px 2px 6px 2px rgba(0,0,0,0.5), 0px 1px 2px 0px rgba(0,0,0,0.7);
+                --md-elevation-3: 0px 4px 8px 3px rgba(0,0,0,0.5), 0px 1px 3px 0px rgba(0,0,0,0.7);
+            }
+        `;
+        document.head.appendChild(style);
+    </script>
+</body>
+</html>
